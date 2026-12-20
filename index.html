@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en" manifest="cache.appcache">
+<head>
+<meta charset="utf-8">
+<title>TECH LAND</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;color:#fff;
+  font:14px/1.7 "Courier New",Courier,monospace;
+  display:flex;align-items:center;justify-content:center}
+#w{width:100%;max-width:520px;padding:0 24px}
+
+.brand{font-size:12px;letter-spacing:.3em;text-transform:uppercase;
+  color:#aaa;margin-bottom:24px;display:flex;align-items:center;}
+.brand img{width:24px;height:24px;border-radius:50%;margin-right:12px;}
+
+hr{border:none;border-top:1px solid #1a1a1a;margin:14px 0}
+.row{display:flex;justify-content:space-between;min-height:24px;
+  align-items:baseline;gap:8px}
+.lbl{color:#555;white-space:nowrap;min-width:80px}
+.val{text-align:right;word-break:break-all}
+
+.ok{color:#0f0}
+.warn{color:#fc0}
+.err{color:#f44}
+.dim{color:#444}
+
+#picker{margin-top:26px;display:none}
+.ptitle{font-size:11px;letter-spacing:.25em;text-transform:uppercase;
+  color:#555;margin-bottom:14px;text-align:center;}
+.btns{display:flex;gap:12px}
+.btn{flex:1;padding:14px 0;background:#fff;color:#000;border:none;
+  font:bold 13px/1 "Courier New",Courier,monospace;
+  cursor:pointer;text-transform:uppercase;letter-spacing:.1em;
+  text-align:center;}
+.btn:hover:not(:disabled){background:#ccc}
+.btn.ghost{background:#000;color:#fff;border:1px solid #333}
+.btn.ghost:hover:not(:disabled){border-color:#666;color:#ccc}
+
+.btn:focus:not(:disabled), .btn.ghost:focus:not(:disabled) { outline: 2px solid #0078d7; outline-offset: 2px; }
+
+.btn:disabled {
+  background: #1a1a1a;
+  color: #555;
+  border-color: #1a1a1a;
+  cursor: not-allowed;
+}
+
+#note{margin-top:18px;font-size:11px;color:#444;min-height:18px;text-align:center;}
+
+html[dir="rtl"] .lbl{white-space:normal}
+</style>
+</head>
+<body>
+<div id="w">
+  <div class="brand">
+    <span style="color:#39baff;font-weight:bold;margin-right:12px">TL</span>
+    <span>TECH LAND | 9.XX - 14.04<br><span style="color:#39baff;letter-spacing:0">سرزمین تکنالوژی | 0729802729</span><br><span style="color:#aaa;letter-spacing:0">کابل، گولایی دواخانه، مارکیت کابل، منزل اول، دکان ۱۶</span></span>
+  </div>
+  <div class="row"><span class="lbl" data-i18n="fw">Firmware</span><span class="val" id="v-fw">detecting...</span></div>
+  <div class="row"><span class="lbl" data-i18n="support">Support</span><span class="val" id="v-sup">&mdash;</span></div>
+  <div class="row"><span class="lbl" data-i18n="status">Status</span><span class="val" id="v-st">detecting firmware...</span></div>
+  <div class="row"><span class="lbl" data-i18n="cache">Cache</span><span class="val" id="v-cache">&mdash;</span></div>
+  <hr>
+
+  <div id="picker">
+    <div class="ptitle" id="picker-title">Ready</div>
+    <div class="btns" id="btn-container"></div>
+  </div>
+  <div id="note"></div>
+</div>
+
+<script src="js/i18n.js"></script>
+<script>
+(function () {
+    function $(id) { return document.getElementById(id); }
+    function set(id, txt, cls) {
+        var e = $(id);
+        if (e) {
+            e.textContent = txt;
+            e.className = "val" + (cls ? " " + cls : "");
+        }
+    }
+    function setState(t, c) {
+        var cls = c === "warn" ? "warn" : c === "bad" ? "err" : c === "ok" ? "ok" : "";
+        set("v-st", t, cls);
+    }
+    function setCache(t, ok) {
+        set("v-cache", t, ok ? "ok" : "dim");
+    }
+
+    var params = new URLSearchParams(location.search);
+    /* Every row js/ps4_offsets.js carries, and which kernel stage drives it:
+         9.00-9.60       psfree     (js/chain_psfree.js + js/psfree/bundle.js,
+                                    goldhen_9xx.bin / hen_legacy.bin; 7.00-8.52
+                                    also run via ?force=1, unadvertised)
+         10.01-12.02  lapse      (js/chain_lapse.js, 11.52 aliases 11.50)
+         12.50-12.52  poops      (js/chain_poops.js)
+         13.00-13.52  this page  (js/jb.js)
+         14.00-14.02  afterglow  (js/afterglow.js, 14.02 uses goldhen_1402.bin / hen_1404.bin)
+         14.04        afunix     (js/chain_afunix.js + js/stages/, goldhen_1404.bin / hen_1404.bin)
+       13.00 is not poops here: its row has the full kernel table and is
+       proven through the aio chain this page already runs.
+       12.20-12.49 are absent on purpose -- lapse ends at 12.02 and poops
+       starts at 12.50, so nothing drives them.
+       9.61-10.00 are absent on purpose -- psfree-lapse ends at 9.60 and
+       lapse starts at 10.01, so nothing drives them. */
+    var SUPPORTED = {
+        900: 1, 903: 1, 904: 1, 950: 1, 951: 1, 960: 1,
+        1001: 1, 1100: 1, 1150: 1, 1152: 1, 1200: 1, 1202: 1,
+        1250: 1, 1252: 1,
+        1300: 1, 1302: 1, 1304: 1, 1350: 1, 1352: 1, 1400: 1, 1402: 1, 1404: 1,
+    };
+
+    var key = null, fwnum = null;
+    var m = /PlayStation\s+4[\/ ](\d+)\.(\d+)/.exec(navigator.userAgent);
+    if (m) {
+        var ms = parseInt(m[2], 16).toString(16);
+        if (ms.length < 2) ms = "0" + ms;
+        key = m[1] + "." + ms;
+        fwnum = parseInt(m[1], 10) * 100 + parseInt(ms, 10);
+    }
+
+    var forced = params.get("force") === "1";
+    var supported = forced || (fwnum !== null && SUPPORTED[fwnum] === 1);
+
+    set("v-fw", key || grT("not_ps4"), key ? "ok" : "err");
+    set("v-sup", supported ? grT("supported") : grT("not_supported"), supported ? "ok" : "err");
+    setState(grT("detecting_fw"));
+
+    function go(payload) {
+        setState(grT("loading"), "warn");
+        var options = new URLSearchParams(location.search || location.hash.slice(1));
+        if (payload) options.set("payload", payload);
+        var query = options.toString();
+        location.replace("load.html" + (query ? "#" + query : ""));
+    }
+
+    function showPicker(isSupported) {
+        var picker = $("picker");
+        var container = $("btn-container");
+        var ptitle = $("picker-title");
+
+        picker.style.display = "block";
+        container.innerHTML = "";
+
+        if (!isSupported) {
+            setState(grT("unsupported_fw"), "err");
+            ptitle.textContent = grT("unsupported_title", { fw: (key || "unknown") });
+
+            var btn = document.createElement("button");
+            btn.className = "btn ghost";
+            btn.textContent = grT("run_anyway");
+            btn.onclick = function () { go(); };
+            container.appendChild(btn);
+            btn.focus();
+        } else {
+            setState(grT("ready"), "ok");
+            ptitle.textContent = grT("choose_payload");
+
+            /* ── GoldHEN (default, always focused first) ── */
+            var btnGH = document.createElement("button");
+            btnGH.className = "btn";
+            btnGH.textContent = "GoldHEN";
+            btnGH.setAttribute("tabindex", "1");
+            btnGH.onclick = function () { go("goldhen"); };
+
+            /* ── HEN (only reachable by navigating right / sliding pad) ── */
+            var btnHen = document.createElement("button");
+            btnHen.className = "btn ghost";
+            btnHen.textContent = "HEN";
+            btnHen.setAttribute("tabindex", "2");
+            btnHen.onclick = function () { go("hen"); };
+
+            container.appendChild(btnGH);
+            container.appendChild(btnHen);
+
+            /*
+             * Focus GoldHEN immediately. Pressing X on the PS4 controller
+             * fires the focused button immediately.
+             */
+            btnGH.focus();
+
+            var note = $("note");
+            if (note) { note.textContent = ""; }
+
+            /*
+             * Keyboard trap: arrow-key / D-pad navigation between
+             * the two buttons so the PS4 controller works correctly.
+             */
+            function handleNav(e) {
+                var focused = document.activeElement;
+                if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                    e.preventDefault();
+                    if (focused === btnGH && !btnHen.disabled) { btnHen.focus(); }
+                } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                    e.preventDefault();
+                    if (focused === btnHen && !btnGH.disabled) { btnGH.focus(); }
+                }
+            }
+
+            btnGH.addEventListener("keydown", handleNav);
+            btnHen.addEventListener("keydown", handleNav);
+        }
+    }
+
+    function promptReload() {
+        setState(grT("update_ready"), "warn");
+        var picker = $("picker");
+        var container = $("btn-container");
+        var ptitle = $("picker-title");
+
+        picker.style.display = "block";
+        ptitle.textContent = grT("cache_updated_title");
+        container.innerHTML = "";
+
+        var btn = document.createElement("button");
+        btn.className = "btn";
+        btn.textContent = grT("reload_page");
+        btn.onclick = function () { location.reload(); };
+        container.appendChild(btn);
+        btn.focus();
+    }
+
+    var ac = window.applicationCache;
+
+    function cacheReady() {
+        setCache(grT("cache_cached"), true);
+        showPicker(supported);
+    }
+    function cacheError() {
+        if (ac.status === ac.IDLE) return cacheReady();
+        setCache(grT("cache_unavailable"), false);
+        showPicker(supported);
+    }
+    function cacheUpdated() {
+        try { ac.swapCache(); } catch (e) {}
+        setCache(grT("cache_updated"), true);
+        promptReload();
+    }
+    function cacheDownloading() {
+        setCache(grT("cache_downloading"), false);
+        $("picker").style.display = "none";
+    }
+
+    if (!ac) {
+        setCache(grT("cache_unsupported"), false);
+        showPicker(supported);
+    } else {
+        ac.addEventListener("downloading", cacheDownloading, false);
+        ac.addEventListener("progress", function (e) {
+            if (e && e.total) setCache(grT("cache_progress", { n: Math.round(e.loaded / e.total * 100) }), false);
+        }, false);
+        ac.addEventListener("cached",      cacheReady,    false);
+        ac.addEventListener("noupdate",    cacheReady,    false);
+        ac.addEventListener("updateready", cacheUpdated,  false);
+        ac.addEventListener("error",       cacheError,    false);
+        ac.addEventListener("obsolete",    cacheError,    false);
+
+        if      (ac.status === ac.UPDATEREADY)  cacheUpdated();
+        else if (ac.status === ac.IDLE)         cacheReady();
+        else if (ac.status === ac.DOWNLOADING)  cacheDownloading();
+        else if (!navigator.onLine || ac.status === ac.OBSOLETE) cacheError();
+        else setCache(grT("cache_checking"), false);
+    }
+
+    /* Re-translate the dynamic status rows and picker when the user picks a
+       new language from the selector. */
+    window.grOnLangChange = function () {
+        set("v-fw", key || grT("not_ps4"), key ? "ok" : "err");
+        set("v-sup", supported ? grT("supported") : grT("not_supported"), supported ? "ok" : "err");
+        if ($("picker") && $("picker").style.display !== "none"
+            && $("picker-title").textContent !== grT("cache_updated_title")) {
+            showPicker(supported);
+        }
+    };
+    grApply();
+})();
+</script>
+</body>
+</html>
